@@ -1,0 +1,161 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private student or campus club coordinator profile and drafting preferences.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Authentication user UID matching the document ID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Display name shown in the sidebar and account menu."
+        },
+        "roleLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Account subtitle such as Student Account or Club Coordinator."
+        },
+        "department": {
+          "type": "string",
+          "maxLength": 140,
+          "description": "Academic major, department, or campus club affiliation."
+        },
+        "signatureName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Default signature name appended to generated email drafts."
+        },
+        "defaultLength": {
+          "type": "string",
+          "enum": ["Moderate", "Medium", "Large"],
+          "description": "Preferred default email length."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile document was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile document was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "name",
+        "roleLabel",
+        "department",
+        "signatureName",
+        "defaultLength",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EmailDraft": {
+      "title": "EmailDraft",
+      "description": "An editable email draft owned exclusively by a signed-in user.",
+      "type": "object",
+      "properties": {
+        "owner_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the draft owner."
+        },
+        "recipient_role": {
+          "type": "string",
+          "enum": [
+            "Professor",
+            "Faculty Member",
+            "Head of Department",
+            "College Administrator",
+            "Club Coordinator",
+            "Student",
+            "External Organization",
+            "Other"
+          ],
+          "description": "Role of the intended email recipient."
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Primary purpose of the email."
+        },
+        "tone": {
+          "type": "string",
+          "enum": ["Formal", "Polite", "Friendly", "Professional", "Persuasive"],
+          "description": "Selected writing tone."
+        },
+        "key_points": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Optional key points provided by the user."
+        },
+        "length": {
+          "type": "string",
+          "enum": ["Moderate", "Medium", "Large"],
+          "description": "Selected email size."
+        },
+        "subject": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Editable email subject line."
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 15000,
+          "description": "Editable email message body."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the draft was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the draft was last updated."
+        }
+      },
+      "required": [
+        "owner_id",
+        "recipient_role",
+        "purpose",
+        "tone",
+        "key_points",
+        "length",
+        "subject",
+        "body",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private profile and preferences for each authenticated user."
+    },
+    "/drafts/{draftId}": {
+      "schema": {
+        "$ref": "#/entities/EmailDraft"
+      },
+      "description": "Saved email drafts scoped strictly to owner_id == request.auth.uid."
+    }
+  }
+}

@@ -1,0 +1,207 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable hardened primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidEmailLength(val) {
+      return val is string && val in ['Moderate', 'Medium', 'Large'];
+    }
+
+    function isValidRecipientRole(val) {
+      return val is string && val in [
+        'Professor',
+        'Faculty Member',
+        'Head of Department',
+        'College Administrator',
+        'Club Coordinator',
+        'Student',
+        'External Organization',
+        'Other'
+      ];
+    }
+
+    function isValidTone(val) {
+      return val is string && val in [
+        'Formal',
+        'Polite',
+        'Friendly',
+        'Professional',
+        'Persuasive'
+      ];
+    }
+
+    // Validation Blueprint: UserProfile
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid',
+          'name',
+          'roleLabel',
+          'department',
+          'signatureName',
+          'defaultLength',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'name',
+          'roleLabel',
+          'department',
+          'signatureName',
+          'defaultLength',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.uid is string &&
+        isValidId(data.uid) &&
+        data.uid == request.auth.uid &&
+        data.name is string &&
+        data.name.size() >= 1 &&
+        data.name.size() <= 100 &&
+        data.roleLabel is string &&
+        data.roleLabel.size() >= 1 &&
+        data.roleLabel.size() <= 60 &&
+        data.department is string &&
+        data.department.size() <= 140 &&
+        data.signatureName is string &&
+        data.signatureName.size() >= 1 &&
+        data.signatureName.size() <= 100 &&
+        isValidEmailLength(data.defaultLength) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: EmailDraft
+    function isValidEmailDraft(data) {
+      return data.keys().hasAll([
+          'owner_id',
+          'recipient_role',
+          'purpose',
+          'tone',
+          'key_points',
+          'length',
+          'subject',
+          'body',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'owner_id',
+          'recipient_role',
+          'purpose',
+          'tone',
+          'key_points',
+          'length',
+          'subject',
+          'body',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.owner_id is string &&
+        isValidId(data.owner_id) &&
+        data.owner_id == request.auth.uid &&
+        isValidRecipientRole(data.recipient_role) &&
+        data.purpose is string &&
+        data.purpose.size() >= 1 &&
+        data.purpose.size() <= 500 &&
+        isValidTone(data.tone) &&
+        data.key_points is string &&
+        data.key_points.size() <= 2000 &&
+        isValidEmailLength(data.length) &&
+        data.subject is string &&
+        data.subject.size() <= 200 &&
+        data.body is string &&
+        data.body.size() <= 15000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Private User Profiles (strict owner isolation, no list scraping)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && userId == request.auth.uid;
+      allow list: if false;
+      allow create: if isVerified() &&
+        isValidId(userId) &&
+        userId == request.auth.uid &&
+        isValidUserProfile(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(userId) &&
+        userId == request.auth.uid &&
+        isValidUserProfile(incoming()) &&
+        existing().uid == request.auth.uid &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'roleLabel',
+          'department',
+          'signatureName',
+          'defaultLength',
+          'updatedAt'
+        ]);
+      allow delete: if isVerified() && isValidId(userId) && userId == request.auth.uid;
+    }
+
+    // Saved Email Drafts (strict owner isolation + Query Enforcer on list)
+    match /drafts/{draftId} {
+      allow get: if isSignedIn() &&
+        isValidId(draftId) &&
+        existing().owner_id == request.auth.uid;
+      allow list: if isSignedIn() &&
+        existing().owner_id == request.auth.uid;
+      allow create: if isVerified() &&
+        isValidId(draftId) &&
+        isValidEmailDraft(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(draftId) &&
+        isValidEmailDraft(incoming()) &&
+        existing().owner_id == request.auth.uid &&
+        incoming().owner_id == existing().owner_id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'recipient_role',
+          'purpose',
+          'tone',
+          'key_points',
+          'length',
+          'subject',
+          'body',
+          'updatedAt'
+        ]);
+      allow delete: if isVerified() &&
+        isValidId(draftId) &&
+        existing().owner_id == request.auth.uid;
+    }
+  }
+}
